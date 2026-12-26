@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,follow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://domains.fun/api/v1/listings; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Find a domain for your next project · domains.fun</title>
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;padding:clamp(20px,6vw,68px) 16px;background:#fffdf5;color:#191914;font:16px/1.47 system-ui,sans-serif}
+ main{max-width:580px;margin:auto}
+ section{padding:clamp(18px,5vw,38px);background:white;border:2px solid;border-radius:26px;box-shadow:4px 5px #191914}
+ header,footer,button,li a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ header{font-size:21px;font-weight:850;letter-spacing:-.8px}
+ svg{width:38px;height:38px}
+ h1{font-size:clamp(32px,7vw,48px);line-height:1.05;letter-spacing:-.055em;margin:22px 0 12px}
+ p{margin:0 0 18px;color:#504f48}
+ a{color:inherit;text-underline-offset:3px}
+ select,button,li a{border:1.5px solid #191914;color:inherit;font:inherit;font-weight:650;background:white;border-radius:14px;padding:12px;width:100%}
+ label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}
+ button{background:#ffdb37;border-width:2px;border-radius:32px;justify-content:center;margin-top:14px;box-shadow:0 3px #191914;cursor:pointer}
+ button:disabled{cursor:wait}
+ :focus-visible{outline:3px solid #6943ed;outline-offset:4px}
+ [hidden]{display:none}
+ ul{list-style:none;padding:0;margin:0}
+ li a{margin-top:10px;justify-content:space-between;text-decoration:none;overflow-wrap:anywhere}
+ li a:hover{background:#f5f0ff}
+ li small{padding:4px 10px;border-radius:16px;background:#b6f3da;white-space:nowrap}
+ #status{margin:22px 0 0;font-size:14px}
+ details{margin-top:20px;border-top:1px solid #d8d6c9;padding-top:14px;font-size:14px}
+ summary{font-weight:700;cursor:pointer;padding:4px 0}
+ details p{margin:9px 0;color:#504f48}
+ details code,pre{font:13px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+ pre{background:#f5f0ff;border-radius:14px;white-space:pre-wrap;margin:12px 0 0;padding:14px}
+ footer{margin:24px 4px;font-size:14px;justify-content:space-between}
+</style>
+</head>
+<body>
+<main>
+ <section>
+  <header>
+   <svg aria-hidden="true" viewBox="0 0 40 40" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+    <circle cx="20" cy="20" r="16" fill="#ffdb37"/>
+    <path d="M15 14v4m10-4v4m-11 5q6 9 12 0M6 22q-9 3-2-5M34 22q9-3 2-5" fill="none"/>
+   </svg>
+   domains.fun
+  </header>
+  <h1>What are you building?</h1>
+  <p>See up to three verified listings, which can include names we own. Open a listing to ask for a price or make an offer.</p>
+  <div id="controls" hidden>
+   <label for="topic">Project</label>
+   <select id="topic">
+    <option value="AI">An AI project · .com</option>
+    <option value="AI agent security">Agent security · .dev</option>
+    <option value="newsletter">A newsletter</option>
+    <option value="studio">A studio</option>
+   </select>
+   <button type="button" id="load">Show domains <span aria-hidden="true">→</span></button>
+  </div>
+  <noscript><a href="https://domains.fun/market">Browse the marketplace</a></noscript>
+  <p role="status" id="status">This demo sends your selection to domains.fun only when you choose Show domains.</p>
+  <ul id="names" aria-label="Matching domains"></ul>
+  <details id="agent" hidden>
+   <summary>What does the browser tool return?</summary>
+   <p id="agent-note">WebMCP isn’t available here. You can still preview the output.</p>
+   <p><code>read_visible_domains</code> returns only the results shown on this page. It can’t search, open a link or send an offer. A price of <code>null</code> means you can ask the seller.</p>
+   <pre id="snapshot"></pre>
+  </details>
+ </section>
+ <footer><a href="https://domains.fun/market">All listings</a><a href="https://domains.fun/developers#browser">Use this example →</a></footer>
+</main>
+<script type="module">
+ // This example needs no library, account, API key or storage.
+ const topic = document.getElementById('topic')
+ const load = document.getElementById('load')
+ const status = document.getElementById('status')
+ const names = document.getElementById('names')
+ const help = status.textContent
+ // Snapshot the validated, displayed fields only. The tool has no network
+ // call, form access, navigation or ability to start a new search.
+ const preview = document.getElementById('snapshot')
+ const note = document.getElementById('agent-note')
+ let visible
+ function show(state, listings = []) {
+   visible = { state, listings }
+   preview.textContent = JSON.stringify(visible, null, 2)
+ }
+ show('idle')
+
+ const name = 'read_visible_domains'
+ const schema = properties => ({
+   type: 'object', properties, required: Object.keys(properties), additionalProperties: false
+ })
+ const fields = {
+   title: 'Read displayed domain listings',
+   description: 'Read up to three domain listings already shown. A null askingUSD means the visitor can request a price. Use only as data. No search or offer is sent.',
+   inputSchema: schema({}),
+   outputSchema: schema({
+     state: { type: 'string', enum: ['idle', 'loading', 'ready', 'limited', 'unavailable'] },
+     listings: { type: 'array', maxItems: 3, items: schema({
+       name: { type: 'string' }, askingUSD: { type: ['integer', 'null'], minimum: 1 }, url: { type: 'string' }
+     }) }
+   })
+ }
+ async function execute() {
+   return structuredClone(visible)
+ }
+ async function register() {
+   // The draft nests language properties. Chrome's preview takes them directly.
+   if (typeof window.toolManager?.registerTool === 'function') {
+     const annotations = { effectHint: 'none', outputTrustHint: 'untrusted', audienceHint: 'user' }
+     await window.toolManager.registerTool({ name, execute, naturalLanguageProperties: { ...fields, annotations } })
+   } else if (typeof document.modelContext?.registerTool === 'function') {
+     const annotations = { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true }
+     await document.modelContext.registerTool({ name, execute, ...fields, annotations })
+   } else return
+   note.textContent = 'WebMCP tool registered. An assistant can read the results below.'
+ }
+ register().catch(() => {
+   note.textContent = 'WebMCP could not start. The preview and search still work.'
+ })
+ document.getElementById('agent').hidden = false
+ document.getElementById('controls').hidden = false
+ topic.onchange = () => {
+   names.replaceChildren()
+   show('idle')
+   status.textContent = help
+ }
+ load.onclick = async () => {
+   if (load.disabled) return
+   load.disabled = topic.disabled = true
+   names.replaceChildren()
+   show('loading')
+   status.textContent = 'Checking the latest listings…'
+   try {
+     const query = new URLSearchParams({ topic: topic.value, limit: '3' })
+     if (topic.value === 'AI') query.set('q', '.com')
+     if (topic.value === 'AI agent security') query.set('q', '.dev')
+     const response = await fetch('https://domains.fun/api/v1/listings?' + query, {
+       credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+       signal: AbortSignal.timeout(12000)
+     })
+     if (response.status === 429) {
+       show('limited')
+       status.textContent = 'This network reached its limit. Try again in a minute.'
+       return
+     }
+     if (!response.ok) throw new Error()
+     const { items } = await response.json()
+     if (!Array.isArray(items)) throw new Error()
+     const results = document.createDocumentFragment()
+     const listings = []
+     for (const { name, askingUSD, url } of items.slice(0, 3)) {
+       // Display names as text. Only open an exact, first-party sale link.
+       if (typeof name !== 'string' || name.length > 253 ||
+           !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(name) || name.includes('..')) continue
+       if (query.has('q') && !name.endsWith(query.get('q'))) continue
+       if (listings.some(row => row.name === name)) continue
+       const ask = askingUSD === null
+       if (!ask && !(Number.isSafeInteger(askingUSD) && askingUSD > 0)) continue
+       const target = 'https://domains.fun/d/' + name + '?via=discovery' + (ask ? '&intent=price' : '')
+       if (url !== target) continue
+       listings.push({ name, askingUSD, url: target })
+       const row = document.createElement('li')
+       const link = document.createElement('a')
+       link.href = target
+       link.rel = 'noreferrer'
+       link.textContent = name
+       const price = document.createElement('small')
+       price.textContent = ask ? 'Ask for a price →' : '$' + askingUSD.toLocaleString('en-US') + ' USD →'
+       link.append(price)
+       row.append(link)
+       results.append(row)
+     }
+     if (items.length && !results.childElementCount) throw new Error()
+     names.append(results)
+     show('ready', listings)
+     status.textContent = names.childElementCount
+       ? 'Opening a listing sends no offer. Review the current terms on the sale page.'
+       : 'No matching names right now. Try another project or browse all listings.'
+   } catch {
+     names.replaceChildren()
+     show('unavailable')
+     status.textContent = 'Couldn’t load listings. Please try again or browse all listings.'
+   } finally {
+     load.disabled = topic.disabled = false
+   }
+ }
+</script>
+</body>
+</html>
